@@ -65,3 +65,9 @@ datacube.start_task(data_source = "../opt/gdalcubes/Python/file_list.txt", forma
 message_json = '{"task_id": "3465d20d-3246-40ef-827a-b4f29898b2a5", "chunk_id": 22, "output_image_collection": "./tmp/3465d20d-3246-40ef-827a-b4f29898b2a5/image_collection.db", "chunks_name": "", "chunk_size": 64, "files_dest": "./tmp/3465d20d-3246-40ef-827a-b4f29898b2a5"}'
 datacube.process_message(message_json)
 ```
+
+## Build and Load Image to Doker Hub
+
+```shell
+/bin/bash /Users/maria/GitHub/gdalcubepy/package/build.sh
+```
