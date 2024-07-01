@@ -68,7 +68,7 @@ def start_task(
     # db = redis_access.redis_db(config=config)
 
     # Current path.
-    os.chdir('')
+    # os.chdir('')  # For local develop
     # os.chdir('../')  # For Debug
     current_path = os.getcwd()
     logging.info(f"Producer | Main | PWD/current_path: {current_path}")
