@@ -2,7 +2,6 @@ import datetime
 import json
 import logging
 import os
-import random
 import time
 import uuid
 from pathlib import Path
@@ -58,6 +57,7 @@ def get_chunks_with_data(cube, total_chunks) -> list:
 # data_source = "/Users/maria/GitHub/gdalcubepy/Data/file_list.txt"
 # formats_source = "/Users/maria/GitHub/gdalcubepy/formats/L8_SR.json"
 # data_output = "/Users/maria/GitHub/gdalcubepy"
+# datacube.start_task(chunk_size=1000, data_source = "/Users/maria/GitHub/gdalcubepy/Data/file_list.txt", formats_source = "/Users/maria/GitHub/gdalcubepy/formats/L8_SR.json", data_output = "/Users/maria/GitHub/gdalcubepy")
 def start_task(
         chunk_size=64,
         chunks_name="",
@@ -130,7 +130,7 @@ def start_task(
     # chunks_with_data = get_chunks_with_data(cube, total_chunks)
     # logging.info(f"Producer | Main | Total chunks with data {len(chunks_with_data)}.")
 
-
+    list_messages = []
     # Publish messages
     start_time = time.time()
     for chunk_id in range(total_chunks):
@@ -141,9 +141,13 @@ def start_task(
             chunks_name=chunks_name,
             chunk_size=chunk_size,
             files_dest=files_dest,
+            total_chunks=total_chunks,
+            empty_chunks=0,
             # output_image_collection=output_image_collection,
             # cube=cube,
         )
+
+        list_messages.append(message)
 
         # Send message to kafka topic
         message_json = json.dumps(message)
@@ -158,3 +162,5 @@ def start_task(
     end_time = time.time()
     utils_log_times(start_time, end_time)
     logging.info(f"Producer | Main | Done processing.")
+
+    return list_messages

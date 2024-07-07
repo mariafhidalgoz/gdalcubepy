@@ -9,7 +9,6 @@ from datacube.datacube_redis import config
 from datacube.datacube_redis.redis_module import redis_access
 from gdalcubepy import gdalcubes as gcp
 
-
 logging.basicConfig(level=logging.INFO)
 
 
@@ -22,7 +21,8 @@ def utils_log_times(start_time, end_time) -> str:
 
 
 def are_chunks_in_progress(files_dest):
-    any_file_in_progres = any(glob.glob(f"{files_dest}/*.PROCESS"))
+    files_in_progres = glob.glob(f"{files_dest}/*.PROCESS")
+    any_file_in_progres = any(files_in_progres)
     if any_file_in_progres:
         logging.info(f"Consumer | Are chunks in progress? | True.")
         return True
@@ -54,7 +54,6 @@ def gcp_merge(cube, files_dest):
 
 # def process_message(db, message_json: str):
 def process_message(message_json: str):
-
     logging.info("Consumer | Main | Writing chunks...")
     consumed_message = json.loads(message_json)
     task_id = consumed_message["task_id"]
@@ -63,19 +62,6 @@ def process_message(message_json: str):
     files_dest = consumed_message['files_dest']
     chunks_name = consumed_message['chunks_name']
     chunk_size = consumed_message['chunk_size']
-
-    # Dont process again if the state is SUCCESS
-    file_success = f"{files_dest}/{task_id}_{chunk_id}.SUCCESS"
-    if os.path.exists(file_success):
-        logging.info(f"Consumer | Main | Duplicated message | {consumed_message}")
-        if file_success.split(".")[-1].strip("SUCCESS") == "":
-            count = 1
-        else:
-            count = int(file_success.split(".")[-1].strip("SUCCESS")) + 1
-        # os.rename(file_success, f"{files_dest}/{task_id}_{chunk_id}.SUCCESS{count}")
-        logging.info(f"Consumer | Main | Duplicated message | {task_id}_{chunk_id} | count {count}")
-        os.rename(file_success, f"{files_dest}/{task_id}_{chunk_id}.SUCCESS_MORE")
-        # continue
 
     cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
 
@@ -86,33 +72,43 @@ def process_message(message_json: str):
     # if not is_chunk_empty:
     logging.info(f"Consumer | Main | Start processing Chunk Id {chunk_id} ...")
     output_chunk = f"{files_dest}/{chunks_name}{chunk_id}.nc"
-    gcp.write_single_chunk_netcdf(cube, output_chunk, chunk_id)
+
+    # Create tag for chunk
+    file_in_process = f"{files_dest}/{task_id}_{chunk_id}.PROCESS"
+    file_empty = f"{files_dest}/{task_id}_{chunk_id}.EMPTY"
+    file_success = f"{files_dest}/{task_id}_{chunk_id}.SUCCESS"
+    # open(file_in_process, 'a').close()
+    is_empty = gcp.write_single_chunk_netcdf(cube, output_chunk, chunk_id)
+    if is_empty:
+        os.rename(file_in_process, file_empty)
+    else:
+        os.rename(file_in_process, file_success)
+
     logging.info(f"Consumer | Main | Chunk Id {chunk_id} processed")
     end_time = time.time()
     log_duration = utils_log_times(start_time, end_time)
     logging.info(f"Consumer | Main | seconds,start,end | {log_duration}")
-
-    # Write processed chunk
-    with open(f"{files_dest}/report_{task_id}_{chunk_id}.txt", "a") as report:
-        report.write(f"{task_id},"
-                     f"{chunk_id},"
-                     # f"{is_chunk_empty},"
-                     f"{log_duration}\n")
-
-    file_in_process = f"{files_dest}/{task_id}_{chunk_id}.PROCESS"
-    if os.path.exists(file_in_process):
-        os.rename(file_in_process, file_success)
-
     logging.info(f"Consumer | Main | End.")
 
-    if not are_chunks_in_progress(files_dest):
-        logging.info(f"Consumer | Merging | Start ...")
-        gcp_merge(cube, files_dest)
-        # Create tag for ending process
-        end_time = time.time()
-        end_dt = datetime.datetime.fromtimestamp(end_time)
-        open(f"{files_dest}/{task_id}_{end_dt.strftime('%Y-%m-%d %H:%M:%S')}.END", 'a').close()
-        logging.info(f"Consumer | Merging | End.")
+
+def merge_chunks_processed(message_first):
+    logging.info("Consumer | Merge | Writing chunks...")
+    files_dest = message_first['files_dest']
+    task_id = message_first["task_id"]
+    output_image_collection = message_first['output_image_collection']
+    chunk_size = message_first['chunk_size']
+    cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
+
+    while True:
+        if not are_chunks_in_progress(files_dest):
+            logging.info(f"Consumer | Merge chunks | Start ...")
+            gcp_merge(cube, files_dest)
+            # Create tag for ending process
+            end_time = time.time()
+            end_dt = datetime.datetime.fromtimestamp(end_time)
+            open(f"{files_dest}/{task_id}_{end_dt.strftime('%Y-%m-%d %H:%M:%S')}.END", 'a').close()
+            logging.info(f"Consumer | Merge chunks | End.")
+            break
 
 
 def main():
