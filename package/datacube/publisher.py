@@ -30,10 +30,10 @@ def gcp_create_image_collection(files_src, output_image_collection, data_format)
     logging.info("Publisher | Image Collection | End.")
 
 
-def gcp_create_cube(output_image_collection, chunk_size):
+def gcp_create_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y):
     logging.info(f"Publisher | Cube | Start ...")
     start_time = time.time()
-    cube = gc.create_image_collection_cube(output_image_collection, chunk_size)
+    cube = gc.create_image_collection_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
     end_time = time.time()
     utils_log_times(start_time, end_time)
     logging.info(f"Publisher | Cube | End.")
@@ -59,9 +59,11 @@ def get_chunks_with_data(cube, total_chunks) -> list:
 # data_source = "/Users/maria/GitHub/gdalcubepy/Data/file_list.txt"
 # formats_source = "/Users/maria/GitHub/gdalcubepy/formats/L8_SR.json"
 # data_output = "/Users/maria/GitHub/gdalcubepy"
-# datacube.start_task(chunk_size=1000, data_source = "/Users/maria/GitHub/gdalcubepy/Data/file_list.txt", formats_source = "/Users/maria/GitHub/gdalcubepy/formats/L8_SR.json", data_output = "/Users/maria/GitHub/gdalcubepy")
+# datacube.start_task(chunk_size_time=16, chunk_size_x=1000, chunk_size_y=1000, data_source = "/Users/maria/GitHub/gdalcubepy/Data/file_list.txt", formats_source = "/Users/maria/GitHub/gdalcubepy/formats/L8_SR.json", data_output = "/Users/maria/GitHub/gdalcubepy")
 def start_task(
-        chunk_size=64,
+        chunk_size_time=16,
+        chunk_size_x=64,
+        chunk_size_y=64,
         chunks_name="",
         data_source: str = None,
         formats_source: str = None,
@@ -121,8 +123,8 @@ def start_task(
     # gc.create_image_collection("file_list.txt", "new_image_collection.db", "L8_SR.json")
 
     # Create cube
-    cube = gcp_create_cube(output_image_collection, chunk_size)
-    # cube = gc.create_image_collection_cube(output_image_collection, chunk_size)
+    cube = gcp_create_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
+    # cube = gc.create_image_collection_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
 
     # Total chunks in a cube
     total_chunks = gc.total_chunks(cube)
@@ -143,7 +145,9 @@ def start_task(
             chunk_id=chunk_id,
             output_image_collection=output_image_collection,
             chunks_name=chunks_name,
-            chunk_size=chunk_size,
+            chunk_size_time=chunk_size_time,
+            chunk_size_x=chunk_size_x,
+            chunk_size_y=chunk_size_y,
             files_dest=files_dest,
             total_chunks=total_chunks,
             empty_chunks=0,

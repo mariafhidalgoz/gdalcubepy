@@ -61,10 +61,12 @@ def process_message(message_json: str, distributed_system: bool = False, db=None
     output_image_collection = consumed_message['output_image_collection']
     files_dest = consumed_message['files_dest']
     chunks_name = consumed_message['chunks_name']
-    chunk_size = consumed_message['chunk_size']
+    chunk_size_time = consumed_message['chunk_size_time']
+    chunk_size_x = consumed_message['chunk_size_x']
+    chunk_size_y = consumed_message['chunk_size_y']
     state = consumed_message['state']
 
-    # cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
+    # cube = gcp.create_image_collection_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
 
     # Write single chunk netcdf
     # is_chunk_empty = gcp.is_chunk_empty(cube, chunk_id)
@@ -84,29 +86,33 @@ def process_message(message_json: str, distributed_system: bool = False, db=None
     file_success = f"{files_dest}/{task_id}_{chunk_id}.SUCCESS"
 
     if state == 0:
-        is_empty = gcp.write_single_chunk_netcdf(output_image_collection, output_chunk, chunk_id, 16, chunk_size, chunk_size)
+        is_empty = gcp.write_single_chunk_netcdf(
+            output_image_collection, output_chunk, chunk_id, chunk_size_time, chunk_size_x, chunk_size_y
+        )
         if is_empty:
             os.rename(file_in_process, file_empty)
         else:
             os.rename(file_in_process, file_success)
-
-        if distributed_system:
             message_total_chunks = dict(
                 task_id=task_id,
                 chunk_id=chunk_id,
                 output_image_collection=output_image_collection,
                 chunks_name="",
-                chunk_size=chunk_size,
+                chunk_size_time=chunk_size_time,
+                chunk_size_x=chunk_size_x,
+                chunk_size_y=chunk_size_y,
                 files_dest=files_dest,
                 total_chunks=10,
                 empty_chunks=0,
                 state=1,  # DONE -> Ready to merge
             )
+
+        if distributed_system:
             message_json_total_chunks = json.dumps(message_total_chunks)
             logging.info(f"PORT {config.redis_port} redis")
             redis_access.redis_queue_push(config, db, message_json_total_chunks)
     elif state == 1:
-        merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size)
+        merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
 
     logging.info(f"Consumer | Main | Chunk Id {chunk_id} processed")
     end_time = time.time()
@@ -116,7 +122,7 @@ def process_message(message_json: str, distributed_system: bool = False, db=None
 
 
 # def merge_second_redis_queue(message):
-def merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size):
+def merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y):
     logging.info("MERGE | Main | Writing chunks...")
     # consumed_message = json.loads(message)
     # task_id = consumed_message["task_id"],
@@ -124,11 +130,13 @@ def merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk
     # is_empty = consumed_message["is_empty"],
     # files_dest = consumed_message["files_dest"],
     # output_image_collection = consumed_message["output_image_collection"],
-    # chunk_size = consumed_message["chunk_size"]
+    # chunk_size_time = consumed_message["chunk_size_time"]
+    # chunk_size_x = consumed_message["chunk_size_x"]
+    # chunk_size_y = consumed_message["chunk_size_y"]
 
     if not are_chunks_in_progress(files_dest):
         logging.info(f"MERGE | Merge chunks | Start ...")
-        cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
+        cube = gcp.create_image_collection_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
         gcp_merge(cube, files_dest)
         # Create tag for ending process
         end_time = time.time()
@@ -142,8 +150,10 @@ def merge_chunks_processed(message_first):
     files_dest = message_first['files_dest']
     task_id = message_first["task_id"]
     output_image_collection = message_first['output_image_collection']
-    chunk_size = message_first['chunk_size']
-    cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
+    chunk_size_time = message_first['chunk_size_time']
+    chunk_size_x = message_first['chunk_size_x']
+    chunk_size_y = message_first['chunk_size_y']
+    cube = gcp.create_image_collection_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
 
     while True:
         if not are_chunks_in_progress(files_dest):
