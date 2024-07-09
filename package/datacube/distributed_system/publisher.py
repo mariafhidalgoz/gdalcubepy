@@ -9,8 +9,8 @@ if __name__ == '__main__':
     # Arguments
     parser = argparse.ArgumentParser(description='Program to produce messages.')
     parser.add_argument("-ct", "--size_time", default="16", help="Chunk size time")
-    parser.add_argument("-cs", "--size_x", default="64", help="Chunk size X")
-    parser.add_argument("-cs", "--size_y", default="64", help="Chunk size Y")
+    parser.add_argument("-cx", "--size_x", default="64", help="Chunk size X")
+    parser.add_argument("-cy", "--size_y", default="64", help="Chunk size Y")
     args = parser.parse_args()
     chunk_size_time = int(args.size_time)
     chunk_size_x = int(args.size_x)

@@ -107,10 +107,10 @@ def process_message(message_json: str, distributed_system: bool = False, db=None
                 state=1,  # DONE -> Ready to merge
             )
 
-        if distributed_system:
-            message_json_total_chunks = json.dumps(message_total_chunks)
-            logging.info(f"PORT {config.redis_port} redis")
-            redis_access.redis_queue_push(config, db, message_json_total_chunks)
+            if distributed_system:
+                message_json_total_chunks = json.dumps(message_total_chunks)
+                logging.info(f"PORT {config.redis_port} redis")
+                redis_access.redis_queue_push(config, db, message_json_total_chunks)
     elif state == 1:
         merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
 

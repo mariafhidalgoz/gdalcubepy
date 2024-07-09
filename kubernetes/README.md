@@ -23,7 +23,14 @@ python datacube/distributed_system/publisher.py --size=128
 
 kubectl apply -f ./kubernetes/broker-message/redis-pod.yaml -n datacubepy
 kubectl apply -f ./kubernetes/worker/process-chunks.yaml -n datacubepy
+
+Sending messages from kubernetes pod
 kubectl apply -f ./kubernetes/producer/send-task.yaml -n datacubepy
+
+kubectl exec -it gdalcubepy-send-chunks-xtrvr -n datacubepy -- bash
+python datacube/distributed_system/publisher.py --size_time=16 --size_x=128 --size_y=128
+
+
 kubectl apply -f ./kubernetes/jupyter/notebook.yaml -n datacubepy
 kubectl apply -f ./kubernetes/jupyter/notebook-service.yaml -n datacubepy
 
