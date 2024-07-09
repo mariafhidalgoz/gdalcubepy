@@ -1,6 +1,7 @@
 # Data
 /Data
 /formats
+/tmp
 
 # Build python package
 /package/datacubepy.egg-info
