@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gdalcubepy-send-chunks
+spec:
+  parallelism: 1
+  template:
+    metadata:
+      name: gdalcubepy-send-chunks
+    spec:
+      volumes:
+        - name: task-pv-storage
+          persistentVolumeClaim:
+            claimName: task-pv-claim
+      containers:
+      - name: send-chunks
+        image: mafehiza/datacubepy-lib
+#        command: [ "python" ]
+#        args: [ "datacube/distributed_system/publisher.py" ]
+        stdin: true
+        volumeMounts:
+          - mountPath: "/tmp"
+            name: task-pv-storage
+        resources:
+          limits:
+            memory: 128Mi
+            cpu: 100m
+            ephemeral-storage: 128Mi
+      restartPolicy: OnFailure
