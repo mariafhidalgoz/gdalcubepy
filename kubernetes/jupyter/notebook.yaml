@@ -1,0 +1,31 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: gdalcubepy-jupyter
+  labels:
+    app: gdalcubepy-jupyter
+spec:
+  parallelism: 1
+  template:
+    metadata:
+      name: gdalcubepy-jupyter
+    spec:
+      volumes:
+        - name: task-pv-storage
+          persistentVolumeClaim:
+            claimName: task-pv-claim
+      containers:
+      - name: gdalcubepy-jupyter
+        image: mafehiza/datacubepy-jupyter
+#        command: [ "python" ]
+#        args: [ "datacube/distributed_system/worker.py" ]
+        volumeMounts:
+          - mountPath: "/tmp"
+            name: task-pv-storage
+#        resources:
+#          limits:
+#            memory: 128Mi
+#            cpu: 1000m
+#            ephemeral-storage: 128Mi
+      restartPolicy: OnFailure
+

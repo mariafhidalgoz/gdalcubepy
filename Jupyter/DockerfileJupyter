@@ -8,8 +8,13 @@ WORKDIR /datacubepy
 # Use virtual env from gdalcubepy
 ENV PATH="/opt/gdalcubes/.venv/bin:$PATH"
 
-# Install Jupyter Notebook
+# Install Jupyter Notebook and some libs
+RUN pip install netCDF4
+RUN pip install basemap
+RUN pip install matplotlib
+RUN pip install numpy==1.26.4
 RUN pip install jupyter
+RUN pip install xarray
 
 # Make port 8888 available to the world outside this container
 EXPOSE 8888

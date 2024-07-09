@@ -15,3 +15,22 @@ Open Notebook in jupyter
 ```text
 Jupyter/Process data cubes in python.ipynb
 ```
+
+# From Kubernetes
+
+Run app and service
+```shell
+kubectl apply -f ./kubernetes/jupyter/notebook.yaml -n datacubepy
+```
+
+Prot forward
+```shell
+kubectl -n datacubepy port-forward pod/gdalcubepy-jupyter-sgjhh 8888:8888
+```
+
+Check the logs to copy the Jupyter token
+```shell
+kubectl logs gdalcubepy-jupyter-sgjhh -n datacubepy -f
+```
+
+Play with the notebooks
