@@ -6,6 +6,8 @@ import time
 import uuid
 from pathlib import Path
 
+from datacube.datacube_redis import config
+from datacube.datacube_redis.redis_module import redis_access
 from gdalcubepy import gdalcubes as gc
 
 logging.basicConfig(level=logging.INFO)
@@ -63,13 +65,14 @@ def start_task(
         chunks_name="",
         data_source: str = None,
         formats_source: str = None,
-        data_output: str = None
+        data_output: str = None,
+        distributed_system: bool = False,
 ):
-    # db = redis_access.redis_db(config=config)
+    if distributed_system:
+        db = redis_access.redis_db(config=config)
 
     # Current path.
-    # os.chdir('')  # For local develop
-    # os.chdir('../')  # For Debug
+    os.chdir('..')  # Current direcotry is /gdalcubepy. We move up to set the root dir. This works for kubernetes containers. We need to ensure the same shared dir for workers and producers, which is /tmp, this was setted in pvc.
     current_path = os.getcwd()
     logging.info(f"Producer | Main | PWD/current_path: {current_path}")
 
@@ -111,6 +114,7 @@ def start_task(
     # 1. Start process by creating an image collection from file/folder and then create the cube
 
     # Create Image Collection from file
+    # For distributed system, this output should be in a volumen folder
     output_image_collection = f"{files_dest}/image_collection.db"
     gcp_create_image_collection(files_src, output_image_collection, data_format)
     # gc.create_image_collection(files_src, output_image_collection, data_format)
@@ -143,6 +147,7 @@ def start_task(
             files_dest=files_dest,
             total_chunks=total_chunks,
             empty_chunks=0,
+            state=0,  # PROCESS
             # output_image_collection=output_image_collection,
             # cube=cube,
         )
@@ -152,12 +157,13 @@ def start_task(
         # Send message to kafka topic
         message_json = json.dumps(message)
 
+        # Create tag for chunk, indicates the process for this chunk has started
+        open(f"{files_dest}/{task_id}_{chunk_id}.PROCESS", 'a').close()
+
         # push to redis queue
         logging.info(f'Pushing message number (id: {chunk_id}): message={message_json}')
-        # redis_access.redis_queue_push(config, db, message_json)
-
-        # Create tag for chunk
-        open(f"{files_dest}/{task_id}_{chunk_id}.PROCESS", 'a').close()
+        if distributed_system:
+            redis_access.redis_queue_push(config, db, message_json)
 
     end_time = time.time()
     utils_log_times(start_time, end_time)

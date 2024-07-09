@@ -53,7 +53,7 @@ def gcp_merge(cube, files_dest):
 
 
 # def process_message(db, message_json: str):
-def process_message(message_json: str):
+def process_message(message_json: str, distributed_system: bool = False, db=None):
     logging.info("Consumer | Main | Writing chunks...")
     consumed_message = json.loads(message_json)
     task_id = consumed_message["task_id"]
@@ -62,8 +62,9 @@ def process_message(message_json: str):
     files_dest = consumed_message['files_dest']
     chunks_name = consumed_message['chunks_name']
     chunk_size = consumed_message['chunk_size']
+    state = consumed_message['state']
 
-    cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
+    # cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
 
     # Write single chunk netcdf
     # is_chunk_empty = gcp.is_chunk_empty(cube, chunk_id)
@@ -73,22 +74,67 @@ def process_message(message_json: str):
     logging.info(f"Consumer | Main | Start processing Chunk Id {chunk_id} ...")
     output_chunk = f"{files_dest}/{chunks_name}{chunk_id}.nc"
 
+    logging.info(f"output_image_collection {output_image_collection}")
+    logging.info(f"output_chunk {output_chunk}")
+    logging.info(f"chunk_id {chunk_id}")
+
     # Create tag for chunk
     file_in_process = f"{files_dest}/{task_id}_{chunk_id}.PROCESS"
     file_empty = f"{files_dest}/{task_id}_{chunk_id}.EMPTY"
     file_success = f"{files_dest}/{task_id}_{chunk_id}.SUCCESS"
-    # open(file_in_process, 'a').close()
-    is_empty = gcp.write_single_chunk_netcdf(cube, output_chunk, chunk_id)
-    if is_empty:
-        os.rename(file_in_process, file_empty)
-    else:
-        os.rename(file_in_process, file_success)
+
+    if state == 0:
+        is_empty = gcp.write_single_chunk_netcdf(output_image_collection, output_chunk, chunk_id, 16, chunk_size, chunk_size)
+        if is_empty:
+            os.rename(file_in_process, file_empty)
+        else:
+            os.rename(file_in_process, file_success)
+
+        if distributed_system:
+            message_total_chunks = dict(
+                task_id=task_id,
+                chunk_id=chunk_id,
+                output_image_collection=output_image_collection,
+                chunks_name="",
+                chunk_size=chunk_size,
+                files_dest=files_dest,
+                total_chunks=10,
+                empty_chunks=0,
+                state=1,  # DONE -> Ready to merge
+            )
+            message_json_total_chunks = json.dumps(message_total_chunks)
+            logging.info(f"PORT {config.redis_port} redis")
+            redis_access.redis_queue_push(config, db, message_json_total_chunks)
+    elif state == 1:
+        merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size)
 
     logging.info(f"Consumer | Main | Chunk Id {chunk_id} processed")
     end_time = time.time()
     log_duration = utils_log_times(start_time, end_time)
     logging.info(f"Consumer | Main | seconds,start,end | {log_duration}")
     logging.info(f"Consumer | Main | End.")
+
+
+# def merge_second_redis_queue(message):
+def merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size):
+    logging.info("MERGE | Main | Writing chunks...")
+    # consumed_message = json.loads(message)
+    # task_id = consumed_message["task_id"],
+    # chunk_id = consumed_message["chunk_id"],
+    # is_empty = consumed_message["is_empty"],
+    # files_dest = consumed_message["files_dest"],
+    # output_image_collection = consumed_message["output_image_collection"],
+    # chunk_size = consumed_message["chunk_size"]
+
+    if not are_chunks_in_progress(files_dest):
+        logging.info(f"MERGE | Merge chunks | Start ...")
+        cube = gcp.create_image_collection_cube(output_image_collection, chunk_size)
+        gcp_merge(cube, files_dest)
+        # Create tag for ending process
+        end_time = time.time()
+        end_dt = datetime.datetime.fromtimestamp(end_time)
+        open(f"{files_dest}/{task_id}_{end_dt.strftime('%Y-%m-%d %H:%M:%S')}.END", 'a').close()
+        logging.info(f"MERGE | Merge chunks | End.")
 
 
 def merge_chunks_processed(message_first):
@@ -109,17 +155,3 @@ def merge_chunks_processed(message_first):
             open(f"{files_dest}/{task_id}_{end_dt.strftime('%Y-%m-%d %H:%M:%S')}.END", 'a').close()
             logging.info(f"Consumer | Merge chunks | End.")
             break
-
-
-def main():
-    """
-    Consumes items from the Redis queue.
-    """
-
-    # connect to Redis
-    db = redis_access.redis_db(config)
-
-    while True:
-        message_json = redis_access.redis_queue_pop(config, db)  # this blocks until an item is received
-        # process_message(db, message_json)
-        process_message(message_json)
