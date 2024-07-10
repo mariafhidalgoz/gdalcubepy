@@ -28,7 +28,7 @@ Sending messages from kubernetes pod
 kubectl apply -f ./kubernetes/producer/send-task.yaml -n datacubepy
 
 kubectl exec -it gdalcubepy-send-chunks-xtrvr -n datacubepy -- bash
-python datacube/distributed_system/publisher.py --size_time=16 --size_x=128 --size_y=128
+python datacube/distributed_system/publisher.py --size_time=16 --size_x=64 --size_y=64
 
 
 kubectl apply -f ./kubernetes/jupyter/notebook.yaml -n datacubepy

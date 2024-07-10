@@ -12,6 +12,8 @@ COPY . /gdalcubepy
 # Use virtual env from gdalcubepy
 ENV PATH="/opt/gdalcubes/.venv/bin:$PATH"
 
+RUN pip install redis_lock
+
 RUN pip install -q build
 RUN python -m build
 

@@ -53,7 +53,7 @@ def gcp_merge(cube, files_dest):
 
 
 # def process_message(db, message_json: str):
-def process_message(message_json: str, distributed_system: bool = False, db=None):
+def process_message(message_json: str, distributed_system: bool = False, db=None, lock=None):
     logging.info("Consumer | Main | Writing chunks...")
     consumed_message = json.loads(message_json)
     task_id = consumed_message["task_id"]
@@ -112,7 +112,23 @@ def process_message(message_json: str, distributed_system: bool = False, db=None
                 logging.info(f"PORT {config.redis_port} redis")
                 redis_access.redis_queue_push(config, db, message_json_total_chunks)
     elif state == 1:
-        merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
+        logging.info(f"Merge in redis queue ... | chunk_id {chunk_id}")
+        # Needed to avoid overwrite the result file,
+        # when two task are executed at the same time in different pods
+        if lock.acquire_lock():
+            try:
+                # Critical section of code
+                logging.info("Lock acquired, processing task...")
+                merge_second_redis_queue(
+                    task_id, files_dest, output_image_collection, chunk_id,
+                    chunk_size_time, chunk_size_x, chunk_size_y,
+                    db
+                )
+            finally:
+                lock.release_lock()
+                logging.info("Lock released")
+        else:
+            logging.info("Failed to acquire lock")
 
     logging.info(f"Consumer | Main | Chunk Id {chunk_id} processed")
     end_time = time.time()
@@ -122,7 +138,11 @@ def process_message(message_json: str, distributed_system: bool = False, db=None
 
 
 # def merge_second_redis_queue(message):
-def merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y):
+def merge_second_redis_queue(
+        task_id, files_dest, output_image_collection, chunk_id,
+        chunk_size_time, chunk_size_x, chunk_size_y,
+        db
+):
     logging.info("MERGE | Main | Writing chunks...")
     # consumed_message = json.loads(message)
     # task_id = consumed_message["task_id"],
@@ -133,8 +153,30 @@ def merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk
     # chunk_size_time = consumed_message["chunk_size_time"]
     # chunk_size_x = consumed_message["chunk_size_x"]
     # chunk_size_y = consumed_message["chunk_size_y"]
-
-    if not are_chunks_in_progress(files_dest):
+    chunk_path = f'{files_dest}/{chunk_id}.nc'
+    result_path = f'{files_dest}/result.nc'
+    # if not os.path.exists(chunk_path) and os.path.exists(result_path):
+    #     # if nc file for the chunk is not ready, retry, sending the message again
+    #     message_total_chunks = dict(
+    #         task_id=task_id,
+    #         chunk_id=chunk_id,
+    #         output_image_collection=output_image_collection,
+    #         chunks_name="",
+    #         chunk_size_time=chunk_size_time,
+    #         chunk_size_x=chunk_size_x,
+    #         chunk_size_y=chunk_size_y,
+    #         files_dest=files_dest,
+    #         total_chunks=10,
+    #         empty_chunks=0,
+    #         state=1,  # DONE -> Ready to merge
+    #     )
+    #     message_json_total_chunks = json.dumps(message_total_chunks)
+    #     logging.info(f"RETRY MESSAGE chunk_id {chunk_id}")
+    #     redis_access.redis_queue_push(config, db, message_json_total_chunks)
+    # else:
+    not_chunks_in_process = not are_chunks_in_progress(files_dest)
+    result_file_ready = os.path.exists(result_path)
+    if not_chunks_in_process and not result_file_ready:
         logging.info(f"MERGE | Merge chunks | Start ...")
         cube = gcp.create_image_collection_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
         gcp_merge(cube, files_dest)
@@ -143,6 +185,26 @@ def merge_second_redis_queue(task_id, files_dest, output_image_collection, chunk
         end_dt = datetime.datetime.fromtimestamp(end_time)
         open(f"{files_dest}/{task_id}_{end_dt.strftime('%Y-%m-%d %H:%M:%S')}.END", 'a').close()
         logging.info(f"MERGE | Merge chunks | End.")
+    elif not_chunks_in_process and result_file_ready:
+        logging.info(f"MERGE | Nothing: Result file ready and NO chunks in process | End.")
+    else:
+        # if nc file for the chunk is not ready, retry, sending the message again
+        message_total_chunks = dict(
+            task_id=task_id,
+            chunk_id=chunk_id,
+            output_image_collection=output_image_collection,
+            chunks_name="",
+            chunk_size_time=chunk_size_time,
+            chunk_size_x=chunk_size_x,
+            chunk_size_y=chunk_size_y,
+            files_dest=files_dest,
+            total_chunks=10,
+            empty_chunks=0,
+            state=1,  # DONE -> Ready to merge
+        )
+        message_json_total_chunks = json.dumps(message_total_chunks)
+        logging.info(f"RETRY MESSAGE chunk_id {chunk_id}")
+        redis_access.redis_queue_push(config, db, message_json_total_chunks)
 
 
 def merge_chunks_processed(message_first):
@@ -165,3 +227,26 @@ def merge_chunks_processed(message_first):
             open(f"{files_dest}/{task_id}_{end_dt.strftime('%Y-%m-%d %H:%M:%S')}.END", 'a').close()
             logging.info(f"Consumer | Merge chunks | End.")
             break
+
+#
+# def check_to_merge_chunks_processed(message_chunk):
+#     logging.info("Consumer | Merge | Writing chunks...")
+#     files_dest = message_chunk['files_dest']
+#     task_id = message_chunk["task_id"]
+#     output_image_collection = message_chunk['output_image_collection']
+#     chunk_size_time = message_chunk['chunk_size_time']
+#     chunk_size_x = message_chunk['chunk_size_x']
+#     chunk_size_y = message_chunk['chunk_size_y']
+#     cube = gcp.create_image_collection_cube(output_image_collection, chunk_size_time, chunk_size_x, chunk_size_y)
+#
+#     # while True:
+#         if not are_chunks_in_progress(files_dest):
+#             logging.info(f"Merge chunks | Start ...")
+#             gcp_merge(cube, files_dest)
+#             # Create tag for ending process
+#             end_time = time.time()
+#             end_dt = datetime.datetime.fromtimestamp(end_time)
+#             open(f"{files_dest}/{task_id}_{end_dt.strftime('%Y-%m-%d %H:%M:%S')}.END", 'a').close()
+#             logging.info(f"Merge chunks | End.")
+#         else:
+#             logging.info(f"Merge chunks | Processing still chunks ...")
