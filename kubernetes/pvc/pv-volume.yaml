@@ -6,7 +6,7 @@ metadata:
   labels:
     type: local
 spec:
-  storageClassName: standard
+  storageClassName: usersharebronze
   capacity:
     storage: 10Gi
   accessModes:

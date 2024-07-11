@@ -4,9 +4,9 @@ metadata:
   name: task-pv-claim
   namespace: datacubepy
 spec:
-  storageClassName: standard
+  storageClassName: usersharebronze
   accessModes:
     - ReadWriteMany
   resources:
     requests:
-      storage: 10Gi
+      storage: 100Gi
