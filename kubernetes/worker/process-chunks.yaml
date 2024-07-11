@@ -1,12 +1,19 @@
-apiVersion: batch/v1
-kind: Job
+apiVersion: apps/v1
+kind: Deployment
 metadata:
   name: gdalcubepy-process-chunks
+  labels:
+    app: gdalcubepy-process-chunks
 spec:
-  parallelism: 3
+  replicas: 3
+  selector:
+    matchLabels:
+      app: gdalcubepy-process-chunks
   template:
     metadata:
       name: gdalcubepy-process-chunks
+      labels:
+        app: gdalcubepy-process-chunks
     spec:
       volumes:
         - name: task-pv-storage
@@ -23,7 +30,7 @@ spec:
         resources:
           limits:
             memory: 128Mi
-            cpu: 1000m
+            cpu: 500m
             ephemeral-storage: 128Mi
-      restartPolicy: OnFailure
+      restartPolicy: Always
 

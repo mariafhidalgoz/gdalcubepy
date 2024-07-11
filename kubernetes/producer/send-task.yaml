@@ -1,12 +1,19 @@
-apiVersion: batch/v1
-kind: Job
+apiVersion: apps/v1
+kind: Deployment
 metadata:
   name: gdalcubepy-send-chunks
+  labels:
+    app: gdalcubepy-send-chunks
 spec:
-  parallelism: 1
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gdalcubepy-send-chunks
   template:
     metadata:
       name: gdalcubepy-send-chunks
+      labels:
+        app: gdalcubepy-send-chunks
     spec:
       volumes:
         - name: task-pv-storage
@@ -26,4 +33,4 @@ spec:
             memory: 128Mi
             cpu: 100m
             ephemeral-storage: 128Mi
-      restartPolicy: OnFailure
+      restartPolicy: Always
